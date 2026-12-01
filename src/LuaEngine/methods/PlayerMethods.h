@@ -4394,6 +4394,77 @@ namespace LuaPlayer
     }
 
     /**
+     * Rebuilds the [Player]'s pet stable cache from the character_pet table.
+     *
+     * The cache is filled once at login, so rows inserted or deleted with SQL stay invisible to the
+     * stable master until a re-login. Call this after such a write to make them show up immediately.
+     *
+     * @param bool summonCurrent = false : if `true`, summon the slot 0 pet when the cache holds one and no [Pet] is active
+     * @return uint32 petCount : number of pets the cache holds after the reload
+     */
+    int ReloadPetStable(lua_State* L, Player* player)
+    {
+        bool summonCurrent = ALE::CHECKVAL<bool>(L, 2, false);
+
+        QueryResult result = CharacterDatabase.Query(
+            "SELECT id, entry, modelid, level, exp, Reactstate, slot, name, renamed, curhealth, curmana, curhappiness, abdata, savetime, CreatedBySpell, PetType FROM character_pet WHERE owner = {}",
+            player->GetGUID().GetCounter());
+
+        PetStable& stable = player->GetOrInitPetStable();
+
+        // Reset before refilling: a row deleted outside the core must not stay summonable from memory.
+        stable.CurrentPet.reset();
+        for (Optional<PetStable::PetInfo>& stabledPet : stable.StabledPets)
+            stabledPet.reset();
+        stable.UnslottedPets.clear();
+
+        uint32 petCount = 0;
+
+        if (result)
+        {
+            do
+            {
+                Field* fields = result->Fetch();
+
+                PetStable::PetInfo petInfo;
+                petInfo.PetNumber = fields[0].Get<uint32>();
+                petInfo.CreatureId = fields[1].Get<uint32>();
+                petInfo.DisplayId = fields[2].Get<uint32>();
+                petInfo.Level = fields[3].Get<uint16>();
+                petInfo.Experience = fields[4].Get<uint32>();
+                petInfo.ReactState = ReactStates(fields[5].Get<uint8>());
+                PetSaveMode slot = PetSaveMode(fields[6].Get<uint8>());
+                petInfo.Name = fields[7].Get<std::string>();
+                petInfo.WasRenamed = fields[8].Get<bool>();
+                petInfo.Health = fields[9].Get<uint32>();
+                petInfo.Mana = fields[10].Get<uint32>();
+                petInfo.Happiness = fields[11].Get<uint32>();
+                petInfo.ActionBar = fields[12].Get<std::string>();
+                petInfo.LastSaveTime = fields[13].Get<uint32>();
+                petInfo.CreatedBySpellId = fields[14].Get<uint32>();
+                petInfo.Type = PetType(fields[15].Get<uint8>());
+
+                if (slot == PET_SAVE_AS_CURRENT)
+                    stable.CurrentPet = std::move(petInfo);
+                else if (slot >= PET_SAVE_FIRST_STABLE_SLOT && slot <= PET_SAVE_LAST_STABLE_SLOT)
+                    stable.StabledPets[slot - 1] = std::move(petInfo);
+                else if (slot == PET_SAVE_NOT_IN_SLOT)
+                    stable.UnslottedPets.push_back(std::move(petInfo));
+                else
+                    continue;
+
+                ++petCount;
+            } while (result->NextRow());
+        }
+
+        if (summonCurrent && stable.CurrentPet && !player->GetPet())
+            player->LoadPet();
+
+        ALE::Push(L, petCount);
+        return 1;
+    }
+
+    /**
      * Removes the specified player flag from the [Player].
      *
      * @param uint32 flag : the player flag to remove
