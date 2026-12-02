@@ -841,6 +841,7 @@ ALERegister<Player> PlayerMethods[] =
     { "CreatePet", &LuaPlayer::CreatePet },
     { "UnsummonPetTemporarily", &LuaPlayer::UnsummonPetTemporarily },
     { "RemovePet", &LuaPlayer::RemovePet },
+    { "GeneratePetNumber", &LuaPlayer::GeneratePetNumber },
     { "ReloadPetStable", &LuaPlayer::ReloadPetStable },
     { "ResetPetTalents", &LuaPlayer::ResetPetTalents },
     { "LearnPetTalent", &LuaPlayer::LearnPetTalent },

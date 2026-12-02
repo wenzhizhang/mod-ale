@@ -4394,6 +4394,21 @@ namespace LuaPlayer
     }
 
     /**
+     * Allocates a pet number from the core's generator.
+     *
+     * Scripts that write `character_pet` rows must use this instead of `MAX(id) + 1`:
+     * the generator keeps its own counter in memory, and a number picked outside it can
+     * be handed out to a later pet, which then overwrites the script's row.
+     *
+     * @return uint32 petNumber
+     */
+    int GeneratePetNumber(lua_State* L, Player* /*player*/)
+    {
+        ALE::Push(L, sObjectMgr->GeneratePetNumber());
+        return 1;
+    }
+
+    /**
      * Rebuilds the [Player]'s pet stable cache from the character_pet table.
      *
      * The cache is filled once at login, so rows inserted or deleted with SQL stay invisible to the
